@@ -6,6 +6,14 @@
 
 document.addEventListener('DOMContentLoaded', () => {
 
+  // Track phone and WhatsApp contact clicks as lead actions across all pages.
+  document.addEventListener('click', (event) => {
+    const contactLink = event.target.closest('a[href^="tel:"], a[href*="wa.me/"]');
+    if (contactLink && typeof window.fbq === 'function') {
+      window.fbq('track', 'Lead');
+    }
+  });
+
   // 1. Mobile Menu Toggle
   const menuToggle = document.getElementById('menuToggle');
   const mobileNav = document.getElementById('mobileNav');
@@ -187,6 +195,9 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify(payload)
         });
 
+        if (typeof window.fbq === 'function') {
+          window.fbq('track', 'Lead');
+        }
         enquiryForm.style.display = 'none';
         formSuccessCard.classList.add('active');
         if (assignedEnquiryIdElem) {
