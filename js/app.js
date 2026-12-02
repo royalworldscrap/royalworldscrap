@@ -4,14 +4,112 @@
  * asynchronous enquiry submission.
  */
 
+let advertisingAllowed = false;
+
+function trackAdvertisingLead() {
+  if (advertisingAllowed) window.fbq?.('track', 'Lead');
+}
+
+function enableAdvertisingTracking() {
+  if (window.fbq) return;
+
+  const pixel = function () {
+    if (pixel.callMethod) {
+      pixel.callMethod.apply(pixel, arguments);
+    } else {
+      pixel.queue.push(arguments);
+    }
+  };
+  window.fbq = window._fbq = pixel;
+  pixel.push = pixel;
+  pixel.loaded = true;
+  pixel.version = '2.0';
+  pixel.queue = [];
+
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+  document.head.append(script);
+
+  pixel('init', '1195707812976023');
+  pixel('track', 'PageView');
+}
+
+function setupCookieSettings() {
+  const settingsButton = document.querySelector('[data-cookie-settings]');
+  if (!settingsButton) return;
+
+  const preferenceKey = 'royal-world-advertising';
+  let preference;
+  try {
+    preference = localStorage.getItem(preferenceKey);
+  } catch {
+    // The choice can still apply to this page if browser storage is blocked.
+  }
+
+  const panel = document.createElement('section');
+  panel.className = 'cookie-panel';
+  panel.setAttribute('aria-labelledby', 'cookie-panel-title');
+  panel.innerHTML = `
+    <h2 id="cookie-panel-title">Advertising cookies</h2>
+    <p>Allow Meta Pixel to measure visits and enquiries from our ads? You can use the site either way. <a href="privacy-policy.html">Privacy Policy</a></p>
+    <div class="cookie-panel-actions">
+      <button type="button" data-choice="denied">Reject</button>
+      <button type="button" data-choice="allowed">Allow</button>
+    </div>
+  `;
+  panel.hidden = true;
+  document.body.append(panel);
+
+  settingsButton.hidden = false;
+  settingsButton.addEventListener('click', () => {
+    panel.hidden = false;
+    panel.querySelector('button').focus();
+  });
+
+  panel.querySelectorAll('[data-choice]').forEach((button) => {
+    button.addEventListener('click', () => {
+      preference = button.dataset.choice;
+      try {
+        localStorage.setItem(preferenceKey, preference);
+      } catch {
+        // Keep the current page functional when browser storage is blocked.
+      }
+
+      advertisingAllowed = preference === 'allowed';
+      if (advertisingAllowed) {
+        if (window.fbq) {
+          window.fbq('consent', 'grant');
+        } else {
+          enableAdvertisingTracking();
+        }
+      } else if (window.fbq) {
+        window.fbq('consent', 'revoke');
+      }
+      panel.hidden = true;
+      settingsButton.focus({ preventScroll: true });
+    });
+  });
+
+  advertisingAllowed = preference === 'allowed';
+  if (advertisingAllowed) enableAdvertisingTracking();
+
+  window.addEventListener('storage', (event) => {
+    if ((event.key === preferenceKey || event.key === null) && event.newValue !== 'allowed') {
+      advertisingAllowed = false;
+      window.fbq?.('consent', 'revoke');
+    }
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+
+  setupCookieSettings();
 
   // Track phone and WhatsApp contact clicks as lead actions across all pages.
   document.addEventListener('click', (event) => {
     const contactLink = event.target.closest('a[href^="tel:"], a[href*="wa.me/"]');
-    if (contactLink && typeof window.fbq === 'function') {
-      window.fbq('track', 'Lead');
-    }
+    if (contactLink) trackAdvertisingLead();
   });
 
   // 1. Mobile Menu Toggle
@@ -195,9 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
           body: JSON.stringify(payload)
         });
 
-        if (typeof window.fbq === 'function') {
-          window.fbq('track', 'Lead');
-        }
+        trackAdvertisingLead();
         enquiryForm.style.display = 'none';
         formSuccessCard.classList.add('active');
         if (assignedEnquiryIdElem) {

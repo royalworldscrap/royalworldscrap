@@ -1810,3 +1810,57 @@ img {
 .faq-contact-cta p { flex-basis: 100%; margin: 0 0 4px; color: var(--text-dark); font-weight: 700; }
 .home-faq-intro { padding-block: 52px; }
 @media (max-width: 600px) { .faq-item { padding: 20px 0; } .faq-item h2 { font-size: 18px; } }
+
+.cookie-settings {
+  margin-inline: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cookie-panel {
+  position: fixed;
+  z-index: 2000;
+  right: 16px;
+  bottom: 16px;
+  width: min(420px, calc(100% - 32px));
+  padding: 18px;
+  border: 1px solid var(--bg-border);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text-dark);
+  box-shadow: 0 8px 30px rgb(15 23 42 / 18%);
+}
+
+.cookie-panel h2 {
+  font-size: 1.125rem;
+}
+
+.cookie-panel p {
+  margin-block: 8px 12px;
+}
+
+.cookie-panel a,
+.privacy-notice a,
+.faq-item a {
+  text-decoration: underline;
+}
+
+.cookie-panel-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.cookie-panel-actions button {
+  padding: 8px 14px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
