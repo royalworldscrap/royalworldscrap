@@ -51,59 +51,64 @@ function setupCookieSettings() {
   panel.className = 'cookie-panel';
   panel.setAttribute('aria-labelledby', 'cookie-panel-title');
   panel.innerHTML = `
-    <h2 id="cookie-panel-title">Advertising cookies</h2>
-    <p>Allow Meta Pixel to measure visits and enquiries from our ads? You can use the site either way. <a href="privacy-policy.html">Privacy Policy</a></p>
+    <h2 id="cookie-panel-title">Cookie preferences</h2>
+    <p>With your permission, we use Meta Pixel to measure visits and enquiries from our ads. You can use the site either way. <a href="privacy-policy.html#cookies">Privacy Policy</a></p>
     <div class="cookie-panel-actions">
       <button type="button" data-choice="denied">Reject</button>
-      <button type="button" data-choice="allowed">Allow</button>
+      <button type="button" data-choice="allowed">Accept</button>
     </div>
   `;
-  panel.hidden = true;
-  document.body.append(panel);
-
+  document.body.prepend(panel);
   settingsButton.hidden = false;
+  let openedFromFooter = false;
+
+  function applyPreference(value) {
+    panel.hidden = value === 'allowed' || value === 'denied';
+    advertisingAllowed = value === 'allowed';
+    if (window.fbq) {
+      window.fbq('consent', advertisingAllowed ? 'grant' : 'revoke');
+    } else if (advertisingAllowed) {
+      enableAdvertisingTracking();
+    }
+  }
+
+  applyPreference(preference);
   settingsButton.addEventListener('click', () => {
+    openedFromFooter = true;
     panel.hidden = false;
-    panel.querySelector('button').focus();
+    panel.querySelector('button').focus({ preventScroll: true });
   });
 
-  panel.querySelectorAll('[data-choice]').forEach((button) => {
-    button.addEventListener('click', () => {
-      preference = button.dataset.choice;
-      try {
-        localStorage.setItem(preferenceKey, preference);
-      } catch {
-        // Keep the current page functional when browser storage is blocked.
-      }
-
-      advertisingAllowed = preference === 'allowed';
-      if (advertisingAllowed) {
-        if (window.fbq) {
-          window.fbq('consent', 'grant');
-        } else {
-          enableAdvertisingTracking();
-        }
-      } else if (window.fbq) {
-        window.fbq('consent', 'revoke');
-      }
-      panel.hidden = true;
-      settingsButton.focus({ preventScroll: true });
-    });
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('[data-choice]');
+    if (!button) return;
+    const choice = button.dataset.choice;
+    try {
+      localStorage.setItem(preferenceKey, choice);
+    } catch {
+      // Storage may be unavailable. Respect the choice for this page.
+    }
+    applyPreference(choice);
+    if (openedFromFooter) settingsButton.focus({ preventScroll: true });
+    openedFromFooter = false;
   });
 
-  advertisingAllowed = preference === 'allowed';
-  if (advertisingAllowed) enableAdvertisingTracking();
-
-  window.addEventListener('storage', (event) => {
-    if ((event.key === preferenceKey || event.key === null) && event.newValue !== 'allowed') {
-      advertisingAllowed = false;
-      window.fbq?.('consent', 'revoke');
+  window.addEventListener('storage', event => {
+    if (event.storageArea !== localStorage) return;
+    if (event.key === preferenceKey || event.key === null) {
+      applyPreference(event.newValue);
+      openedFromFooter = false;
     }
   });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
 
+  // Preserve existing links that specify a custom accent colour.
+  const accent = new URLSearchParams(location.search).get('accent')?.replace(/^#/, '');
+  if (accent && /^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(accent)) {
+    document.documentElement.style.setProperty('--jade', '#' + accent);
+  }
   setupCookieSettings();
 
   // Track phone and WhatsApp contact clicks as lead actions across all pages.
@@ -112,212 +117,117 @@ document.addEventListener('DOMContentLoaded', () => {
     if (contactLink) trackAdvertisingLead();
   });
 
-  // 1. Mobile Menu Toggle
-  const menuToggle = document.getElementById('menuToggle');
-  const mobileNav = document.getElementById('mobileNav');
-  const mobileNavBackdrop = document.getElementById('mobileNavBackdrop');
-
-  if (menuToggle && mobileNav) {
-    const navbar = menuToggle.closest('.main-navbar');
-    const setMenuOpen = (isOpen) => {
-      mobileNav.classList.toggle('open', isOpen);
-      if (mobileNavBackdrop) mobileNavBackdrop.classList.toggle('open', isOpen);
-      menuToggle.setAttribute('aria-expanded', String(isOpen));
-    };
-    const alignDrawerWithNavbar = () => {
-      if (!navbar) return;
-      const top = Math.max(0, Math.round(navbar.getBoundingClientRect().bottom));
-      document.documentElement.style.setProperty('--mobile-nav-top', `${top}px`);
-    };
-
-    menuToggle.addEventListener('click', () => {
-      alignDrawerWithNavbar();
-      setMenuOpen(!mobileNav.classList.contains('open'));
-    });
-
-    mobileNavBackdrop?.addEventListener('click', () => setMenuOpen(false));
-
-    const mobileLinks = mobileNav.querySelectorAll('a');
-    mobileLinks.forEach(link => {
-      link.addEventListener('click', () => {
-        setMenuOpen(false);
-      });
-    });
-
-    window.addEventListener('resize', () => {
-      if (mobileNav.classList.contains('open')) alignDrawerWithNavbar();
-    });
-    window.addEventListener('scroll', () => {
-      if (mobileNav.classList.contains('open')) alignDrawerWithNavbar();
-    }, { passive: true });
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && mobileNav.classList.contains('open')) {
-        setMenuOpen(false);
-        menuToggle.focus();
-      }
-    });
+  const menu = document.getElementById('mobileNav');
+  const toggle = document.getElementById('menuToggle');
+  const backdrop = document.getElementById('mobileNavBackdrop');
+  function setOpen(open) {
+    menu.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    backdrop.hidden = !open;
   }
-
-  // 2. "Show More" Clients Toggle
-  const showMoreClientsBtn = document.getElementById('showMoreClientsBtn');
-  const extendedClientsGrid = document.getElementById('extendedClientsGrid');
-
-  if (showMoreClientsBtn && extendedClientsGrid) {
-    showMoreClientsBtn.addEventListener('click', () => {
-      const isExpanded = extendedClientsGrid.classList.toggle('open');
-      
-      if (isExpanded) {
-        showMoreClientsBtn.innerHTML = `
-          <span>Show Fewer Client Segments</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 15l-6-6-6 6"/></svg>
-        `;
-      } else {
-        showMoreClientsBtn.innerHTML = `
-          <span>Show All 8 Client Segments (4 More)</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
-        `;
-        const whoWeServeSection = document.getElementById('who-we-serve');
-        if (whoWeServeSection) {
-          whoWeServeSection.scrollIntoView({ behavior: 'smooth' });
-        }
-      }
-    });
-  }
-
-  // 5. Form Validation & Submission
-  const enquiryForm = document.getElementById('enquiryForm');
-  const formSuccessCard = document.getElementById('formSuccessCard');
-  const submitBtn = document.getElementById('submitBtn');
-  const resetFormBtn = document.getElementById('resetFormBtn');
-  const serverErrorAlert = document.getElementById('serverErrorAlert');
-  const assignedEnquiryIdElem = document.getElementById('assignedEnquiryId');
-
-  const fullNameInput = document.getElementById('fullName');
-  const mobileInput = document.getElementById('mobileNumber');
-  const messageInput = document.getElementById('additionalMessage');
-  const consentInput = document.getElementById('consent');
-
-  const fullNameError = document.getElementById('fullNameError');
-  const mobileError = document.getElementById('mobileError');
-  const consentError = document.getElementById('consentError');
-
-  // Helper: Indian Mobile Validation (10 digits starting with 6, 7, 8, 9)
-  function validateIndianMobile(value) {
-    const clean = value.replace(/[\s\-\(\)\+]/g, '');
-    let normalized = clean;
-    if (normalized.startsWith('91') && normalized.length === 12) {
-      normalized = normalized.substring(2);
-    } else if (normalized.startsWith('0') && normalized.length === 11) {
-      normalized = normalized.substring(1);
+  toggle.addEventListener('click', () => setOpen(backdrop.hidden));
+  menu.addEventListener('click', () => setOpen(false));
+  backdrop.addEventListener('click', () => setOpen(false));
+  matchMedia('(max-width:1023px)').addEventListener('change', () => setOpen(false));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !backdrop.hidden) {
+      setOpen(false);
+      toggle.focus();
     }
-    const regex = /^[6-9]\d{9}$/;
-    return {
-      isValid: regex.test(normalized),
-      normalized: normalized
-    };
+  });
+
+  function revealAnswer() {
+    const answer = document.getElementById(location.hash.slice(1));
+    if (answer?.matches('details')) answer.open = true;
   }
+  revealAnswer();
+  window.addEventListener('hashchange', revealAnswer);
 
-  // Live input sanitization for mobile (numbers only)
-  if (mobileInput) {
-    mobileInput.addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/[^\d]/g, '').slice(0, 10);
-      if (mobileError.classList.contains('visible')) {
-        const check = validateIndianMobile(e.target.value);
-        if (check.isValid) {
-          mobileError.classList.remove('visible');
-        }
-      }
-    });
+  const mobile = matchMedia('(max-width:767px)');
+  const moreAC = document.getElementById('moreAC');
+  const moreClients = document.getElementById('showMoreClientsBtn');
+  function setExpanded(button, expanded) {
+    if (!button) return;
+    button.hidden = !mobile.matches;
+    button.setAttribute('aria-expanded', String(expanded));
+    const target = document.getElementById(button.getAttribute('aria-controls'));
+    if (button === moreAC) {
+      target.classList.toggle('collapsed', !expanded);
+      button.textContent = expanded ? 'Show fewer AC types' : 'Show More AC Types';
+    } else {
+      target.hidden = !expanded;
+      button.textContent = expanded ? 'Show less' : 'Show more';
+    }
   }
-
-  // Form submit handler
-  if (enquiryForm) {
-    enquiryForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      let hasError = false;
-      serverErrorAlert.style.display = 'none';
-
-      // 1. Validate Full Name
-      const fullNameVal = fullNameInput.value.trim();
-      if (!fullNameVal || fullNameVal.length < 2) {
-        fullNameError.textContent = 'Please enter your full name (at least 2 characters).';
-        fullNameError.classList.add('visible');
-        hasError = true;
-      } else {
-        fullNameError.classList.remove('visible');
-      }
-
-      // 2. Validate Mobile
-      const mobileVal = mobileInput.value.trim();
-      const mobileCheck = validateIndianMobile(mobileVal);
-      if (!mobileVal) {
-        mobileError.textContent = 'Mobile number is required.';
-        mobileError.classList.add('visible');
-        hasError = true;
-      } else if (!mobileCheck.isValid) {
-        mobileError.textContent = 'Enter a valid 10-digit Indian mobile number (starting with 6, 7, 8, or 9).';
-        mobileError.classList.add('visible');
-        hasError = true;
-      } else {
-        mobileError.classList.remove('visible');
-      }
-
-      // 3. Validate Consent Checkbox
-      if (!consentInput.checked) {
-        consentError.textContent = 'You must agree to be contacted by Royal World Scraps.';
-        consentError.classList.add('visible');
-        hasError = true;
-      } else {
-        consentError.classList.remove('visible');
-      }
-
-      if (hasError) return;
-
-      // Send the enquiry to the deployed Apps Script web app.
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Submitting Enquiry...';
-
-      const payload = {
-        fullName: fullNameVal,
-        mobileNumber: mobileCheck.normalized,
-        additionalMessage: messageInput.value.trim(),
-        consent: true
-      };
-
-      try {
-        await fetch('https://script.google.com/macros/s/AKfycbzxAS4lCKlfx4_JlzIbY3oIYXvpZ_W_TL-SOEdW9cck7GnHE3gYKBGsoMKcNDIwPRXb/exec', {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          body: JSON.stringify(payload)
-        });
-
-        trackAdvertisingLead();
-        enquiryForm.style.display = 'none';
-        formSuccessCard.classList.add('active');
-        if (assignedEnquiryIdElem) {
-          assignedEnquiryIdElem.style.display = 'none';
-        }
-      } catch (err) {
-        console.error('Submission failed:', err);
-        serverErrorAlert.textContent = 'Could not connect to the server. Please call us directly or check internet.';
-        serverErrorAlert.style.display = 'block';
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Request a Callback';
-      }
-    });
+  for (const button of [moreAC, moreClients]) {
+    if (!button) continue;
+    setExpanded(button, !mobile.matches);
+    mobile.addEventListener('change', () => setExpanded(button, !mobile.matches));
+    button.addEventListener('click', () => setExpanded(button, button.getAttribute('aria-expanded') !== 'true'));
   }
-
-  // Reset form to submit another enquiry
-  if (resetFormBtn) {
-    resetFormBtn.addEventListener('click', () => {
-      enquiryForm.reset();
-      enquiryForm.style.display = 'block';
-      formSuccessCard.classList.remove('active');
-      serverErrorAlert.style.display = 'none';
-    });
-  }
-
+  document.querySelectorAll('.callback').forEach(setupCallback);
 });
+
+function setupCallback(form) {
+  const {fullName, mobileNumber, category, message, consent} = form.elements;
+  const submit = form.querySelector('[type="submit"]');
+  const panel = form.parentElement;
+  const success = form.nextElementSibling;
+  const original = [...panel.children].filter(child => child !== success);
+
+  function showConfirmation(sent) {
+    const height = panel.offsetHeight;
+    panel.replaceChildren(...(sent ? [success] : original));
+    success.hidden = !sent;
+    panel.classList.toggle('sent', sent);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      panel.animate([{height: height + 'px'}, {height: panel.offsetHeight + 'px'}],
+        {duration: 300, easing: 'ease-out'});
+    }
+  }
+  const error = form.querySelector('.errors span:last-child');
+  for (const input of [fullName, mobileNumber]) {
+    input.addEventListener('input', () => input.setCustomValidity(''));
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    error.textContent = '';
+    const number = mobileNumber.value.replace(/[() +\s-]/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+    fullName.setCustomValidity(fullName.value.trim().length < 2 ? 'Enter your full name.' : '');
+    mobileNumber.setCustomValidity(/^[6-9]\d{9}$/.test(number) ? '' : 'Enter a valid 10-digit Indian mobile number.');
+    if (!form.reportValidity()) return;
+
+    // Preserve the deployed Apps Script's four fields for both callback forms.
+    const payload = {
+      fullName: fullName.value.trim(),
+      mobileNumber: number,
+      additionalMessage: [category.value, message?.value.trim()].filter(Boolean).join(' | '),
+      consent: consent.checked
+    };
+    submit.disabled = true;
+    submit.textContent = 'Sending…';
+    try {
+      await fetch('https://script.google.com/macros/s/AKfycbzxAS4lCKlfx4_JlzIbY3oIYXvpZ_W_TL-SOEdW9cck7GnHE3gYKBGsoMKcNDIwPRXb/exec', {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify(payload)
+      });
+      // The existing no-cors endpoint does not expose its response body.
+      showConfirmation(true);
+      success.focus();
+      trackAdvertisingLead();
+    } catch {
+      error.textContent = 'Could not send your request. Please retry or call +91 95943 88214.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Request a Callback';
+    }
+  });
+  success.querySelector('button').addEventListener('click', () => {
+    form.reset();
+    showConfirmation(false);
+    fullName.focus();
+  });
+}
